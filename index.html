@@ -25,7 +25,7 @@
       min-height: 100dvh;
       padding: 16px;
     }
-    .wrap { max-width: 780px; margin: 0 auto; }
+    .wrap { max-width: 820px; margin: 0 auto; }
     .card {
       background: var(--panel);
       border: 1px solid rgba(255,255,255,0.08);
@@ -35,12 +35,12 @@
     }
     h1, h2, h3 { margin: 0 0 10px; }
     .muted { color: var(--muted); font-size: 0.9rem; }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     button, input, select {
       font: inherit;
       border-radius: 12px;
       border: 1px solid rgba(255,255,255,0.14);
-      padding: 12px 14px;
+      padding: 11px 14px;
       color: var(--text);
       background: var(--panel-2);
     }
@@ -48,10 +48,11 @@
     button.primary { background: var(--accent); color: #062033; border: none; }
     button.danger { background: var(--danger); border: none; }
     button.success { background: var(--success); color: #052e16; border: none; }
+    button.small { padding: 7px 10px; font-size: 0.85rem; border-radius: 10px; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     .buzzer-btn {
       width: 100%;
-      height: 220px;
+      height: 210px;
       border-radius: 999px;
       font-size: 2rem;
       background: radial-gradient(circle at 35% 30%, #ff6b6b, #b91c1c);
@@ -63,14 +64,19 @@
       transform: translateY(8px);
       box-shadow: 0 6px 0 #7f1d1d;
     }
-    .teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
     .team-box {
       background: rgba(15,23,42,0.55);
       border-radius: 12px;
       padding: 12px;
       border: 1px solid rgba(255,255,255,0.08);
     }
-    .score { font-size: 1.8rem; font-weight: 800; color: var(--accent); }
+    .score { font-size: 1.7rem; font-weight: 800; color: var(--accent); margin: 4px 0 8px; }
+    .rank-list { margin: 0; padding-left: 20px; }
+    .rank-list li { margin: 6px 0; font-weight: 700; }
+    .rank-1 { color: #fde047; }
+    .rank-2 { color: #e2e8f0; }
+    .rank-3 { color: #fdba74; }
     .banner {
       padding: 14px;
       border-radius: 12px;
@@ -96,15 +102,15 @@
   <div class="wrap">
     <div id="homeView" class="card">
       <h1>早押しクイズ ブザー</h1>
-      <p class="muted">チーム戦・配点調整・QR参加対応（Firestore同期）</p>
+      <p class="muted">チーム名編集・早押し順位・スコア完全連動（Firestore同期）</p>
       <div class="row" style="margin-top:14px;">
         <button id="hostBtn" class="primary" style="flex:1;">主催する（部屋作成）</button>
       </div>
       <hr style="border:none;border-top:1px solid rgba(255,255,255,0.1);margin:18px 0;">
       <h3>参加する</h3>
       <div class="row">
-        <input id="joinRoomInput" placeholder="ルームID（例: ABC123）" style="flex:1;text-transform:uppercase;" />
-        <select id="joinTeamSelect">
+        <input id="joinRoomInput" placeholder="ルームID（例: ABC123）" style="flex:1;min-width:140px;text-transform:uppercase;" />
+        <select id="joinTeamSelect" style="min-width:130px;">
           <option value="Aチーム">Aチーム</option>
           <option value="Bチーム">Bチーム</option>
           <option value="Cチーム">Cチーム</option>
@@ -112,12 +118,13 @@
         </select>
         <button id="joinBtn" class="success">入室</button>
       </div>
+      <div class="muted" style="margin-top:8px;">※ ルームIDを入力すると、主催者が設定したチーム名が自動で反映されます。</div>
       <div id="homeError" class="error hidden"></div>
     </div>
 
     <div id="hostView" class="hidden">
       <div class="card">
-        <div class="row" style="justify-content:space-between;align-items:center;">
+        <div class="row" style="justify-content:space-between;align-items:flex-start;">
           <div>
             <div class="muted">ルームID</div>
             <h2 id="hostRoomId" style="font-size:2rem;letter-spacing:0.12em;">------</h2>
@@ -131,6 +138,11 @@
       <div id="buzzBanner" class="banner hidden"></div>
 
       <div class="card">
+        <h3>早押し順位（リアルタイム）</h3>
+        <ol id="hostRankList" class="rank-list muted"><li>まだ押されていません</li></ol>
+      </div>
+
+      <div class="card">
         <h3>進行・配点コントロール</h3>
         <div class="row" style="margin-bottom:10px;">
           <label class="muted" style="display:flex;align-items:center;gap:6px;">
@@ -138,16 +150,20 @@
             <input id="pointsInput" type="number" value="10" style="width:90px;" />
           </label>
           <button id="openBuzzBtn" class="primary">早押し受付開始</button>
-          <button id="resetBuzzBtn">リセット</button>
+          <button id="resetBuzzBtn">順位リセット</button>
         </div>
         <div class="row">
-          <button id="correctBtn" class="success" disabled>正解（加算）</button>
-          <button id="wrongBtn" class="danger" disabled>お手つき（減点/再開）</button>
+          <button id="correctBtn" class="success" disabled>1位を正解（加算）</button>
+          <button id="wrongBtn" class="danger" disabled>1位がお手つき（減点/再開）</button>
         </div>
       </div>
 
       <div class="card">
-        <h3>チームスコア</h3>
+        <h3>チーム名管理・追加</h3>
+        <div class="row" style="margin-bottom:12px;">
+          <input id="newTeamInput" placeholder="新しいチーム名（例: 5班）" style="flex:1;min-width:160px;" />
+          <button id="addTeamBtn" class="primary">チーム追加</button>
+        </div>
         <div id="hostTeams" class="teams"></div>
       </div>
     </div>
@@ -161,10 +177,23 @@
           </div>
           <button id="playerBackBtn">退出</button>
         </div>
+        <div class="row" style="margin-top:10px;">
+          <label class="muted" style="display:flex;align-items:center;gap:6px;">
+            チーム変更
+            <select id="playerTeamSwitch"></select>
+          </label>
+        </div>
       </div>
+
       <div class="card" style="text-align:center;">
         <button id="buzzerBtn" class="buzzer-btn" disabled>早押し！</button>
       </div>
+
+      <div class="card">
+        <h3>早押し順位</h3>
+        <ol id="playerRankList" class="rank-list muted"><li>まだ押されていません</li></ol>
+      </div>
+
       <div class="card">
         <h3>現在のスコア</h3>
         <div id="playerTeams" class="teams"></div>
@@ -192,7 +221,8 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
-    const DEFAULT_TEAMS = {
+    const DEFAULT_TEAM_NAMES = ["Aチーム", "Bチーム", "Cチーム", "Dチーム"];
+    const DEFAULT_SCORES = {
       "Aチーム": 0,
       "Bチーム": 0,
       "Cチーム": 0,
@@ -204,8 +234,17 @@
     let currentTeam = null;
     let latestRoom = null;
     let audioCtx = null;
+    let roomLookupTimer = null;
 
     const $ = (id) => document.getElementById(id);
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
 
     function playBeep(freq = 880, duration = 0.22) {
       try {
@@ -234,14 +273,130 @@
       $("playerView").classList.toggle("hidden", name !== "player");
     }
 
-    function renderTeams(targetId, scores = DEFAULT_TEAMS) {
+    function getTeamList(data) {
+      if (Array.isArray(data?.teams) && data.teams.length > 0) return data.teams;
+      if (data?.scores && Object.keys(data.scores).length > 0) return Object.keys(data.scores);
+      return DEFAULT_TEAM_NAMES;
+    }
+
+    function renderRankList(targetId, order = []) {
       const el = $(targetId);
-      el.innerHTML = Object.entries(scores).map(([team, pts]) => `
+      if (!Array.isArray(order) || order.length === 0) {
+        el.className = "rank-list muted";
+        el.innerHTML = "<li>まだ押されていません</li>";
+        return;
+      }
+      el.className = "rank-list";
+      el.innerHTML = order.map((team, idx) => {
+        const cls = idx === 0 ? "rank-1" : idx === 1 ? "rank-2" : idx === 2 ? "rank-3" : "";
+        const label = idx === 0 ? "🥇 1位" : idx === 1 ? "🥈 2位" : idx === 2 ? "🥉 3位" : `${idx + 1}位`;
+        return `<li class="${cls}">${label}：${escapeHtml(team)}</li>`;
+      }).join("");
+    }
+
+    function renderPlayerTeams(targetId, teams, scores = {}) {
+      const el = $(targetId);
+      el.innerHTML = teams.map((team) => `
         <div class="team-box">
-          <div class="muted">${team}</div>
-          <div class="score">${pts} pt</div>
+          <div class="muted">${escapeHtml(team)}</div>
+          <div class="score">${Number(scores[team] || 0)} pt</div>
         </div>
       `).join("");
+    }
+
+    function renderHostTeams(teams, scores = {}) {
+      const el = $("hostTeams");
+      el.innerHTML = teams.map((team, idx) => `
+        <div class="team-box" data-team-index="${idx}">
+          <div class="muted">チーム ${idx + 1}</div>
+          <div class="score">${Number(scores[team] || 0)} pt</div>
+          <div class="row" style="margin-bottom:8px;">
+            <input type="text" class="team-name-input" value="${escapeHtml(team)}" style="flex:1;min-width:0;padding:8px 10px;" />
+            <button type="button" class="small primary rename-team-btn">変更</button>
+          </div>
+          <div class="row">
+            <button type="button" class="small score-delta-btn" data-delta="1">+1</button>
+            <button type="button" class="small score-delta-btn" data-delta="-1">-1</button>
+            ${teams.length > 1 ? `<button type="button" class="small danger delete-team-btn" style="margin-left:auto;">削除</button>` : ""}
+          </div>
+        </div>
+      `).join("");
+
+      el.querySelectorAll(".rename-team-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const box = btn.closest(".team-box");
+          const idx = Number(box.dataset.teamIndex);
+          const nextName = box.querySelector(".team-name-input").value.trim();
+          const oldName = teams[idx];
+          if (!nextName || nextName === oldName) return;
+          if (teams.includes(nextName)) return alert("同じチーム名がすでにあります。");
+
+          const nextTeams = teams.map((t, i) => (i === idx ? nextName : t));
+          const nextScores = { ...scores };
+          nextScores[nextName] = Number(scores[oldName] || 0);
+          delete nextScores[oldName];
+
+          const nextOrder = (latestRoom?.buzzOrder || []).map((t) => (t === oldName ? nextName : t));
+          await updateDoc(doc(db, "rooms", currentRoomId), {
+            teams: nextTeams,
+            scores: nextScores,
+            buzzOrder: nextOrder
+          });
+        });
+      });
+
+      el.querySelectorAll(".score-delta-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const box = btn.closest(".team-box");
+          const idx = Number(box.dataset.teamIndex);
+          const team = teams[idx];
+          const delta = Number(btn.dataset.delta);
+          const nextScores = { ...scores, [team]: Number(scores[team] || 0) + delta };
+          await updateDoc(doc(db, "rooms", currentRoomId), { scores: nextScores });
+        });
+      });
+
+      el.querySelectorAll(".delete-team-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const box = btn.closest(".team-box");
+          const idx = Number(box.dataset.teamIndex);
+          const targetName = teams[idx];
+          if (!confirm(`「${targetName}」を削除しますか？`)) return;
+
+          const nextTeams = teams.filter((_, i) => i !== idx);
+          const nextScores = { ...scores };
+          delete nextScores[targetName];
+          const nextOrder = (latestRoom?.buzzOrder || []).filter((t) => t !== targetName);
+
+          await updateDoc(doc(db, "rooms", currentRoomId), {
+            teams: nextTeams,
+            scores: nextScores,
+            buzzOrder: nextOrder
+          });
+        });
+      });
+    }
+
+    function syncTeamSelect(selectEl, teams, preferredTeam) {
+      if (!teams.length) return;
+      selectEl.innerHTML = teams.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("");
+      if (preferredTeam && teams.includes(preferredTeam)) {
+        selectEl.value = preferredTeam;
+      } else {
+        selectEl.value = teams[0];
+      }
+      return selectEl.value;
+    }
+
+    async function loadRoomTeamsToJoin(roomId) {
+      const cleanId = (roomId || "").trim().toUpperCase();
+      if (cleanId.length < 4) return;
+      try {
+        const snap = await getDoc(doc(db, "rooms", cleanId));
+        if (!snap.exists()) return;
+        const teams = getTeamList(snap.data());
+        syncTeamSelect($("joinTeamSelect"), teams, $("joinTeamSelect").value);
+      } catch (_) {}
     }
 
     function makeRoomId() {
@@ -254,37 +409,52 @@
       const ref = doc(db, "rooms", roomId);
       unsubscribe = onSnapshot(ref, (snap) => {
         if (!snap.exists()) return;
-        const prevWinner = latestRoom?.buzzedTeam;
+        const prevOrder = latestRoom?.buzzOrder || [];
         const data = snap.data();
         latestRoom = data;
 
+        const teams = getTeamList(data);
+        const order = Array.isArray(data.buzzOrder) ? data.buzzOrder : [];
+        const firstTeam = order[0] || null;
+
         if (mode === "host") {
-          renderTeams("hostTeams", data.scores);
+          renderHostTeams(teams, data.scores || {});
+          renderRankList("hostRankList", order);
           const banner = $("buzzBanner");
-          if (data.buzzedTeam) {
-            banner.textContent = `最速回答：${data.buzzedTeam}`;
+          if (firstTeam) {
+            banner.textContent = `1位：${firstTeam}（全 ${order.length} チーム回答済）`;
             banner.classList.remove("hidden");
             $("correctBtn").disabled = false;
             $("wrongBtn").disabled = false;
-            if (prevWinner !== data.buzzedTeam) playBeep(980, 0.35);
+            if (prevOrder[0] !== firstTeam) playBeep(980, 0.35);
           } else {
             banner.classList.add("hidden");
             $("correctBtn").disabled = true;
             $("wrongBtn").disabled = true;
           }
         } else {
-          renderTeams("playerTeams", data.scores);
+          currentTeam = syncTeamSelect($("playerTeamSwitch"), teams, currentTeam);
+          $("playerTeamLabel").textContent = currentTeam;
+          renderPlayerTeams("playerTeams", teams, data.scores || {});
+          renderRankList("playerRankList", order);
+
           const btn = $("buzzerBtn");
           const status = $("buzzStatus");
+          const myRankIdx = order.indexOf(currentTeam);
+
           if (!data.isOpen) {
             btn.disabled = true;
             status.textContent = "受付停止中（司会の開始待ち）";
-          } else if (data.buzzedTeam) {
+          } else if (myRankIdx !== -1) {
             btn.disabled = true;
-            status.textContent = data.buzzedTeam === currentTeam ? "あなたが最速です！" : `${data.buzzedTeam} が回答中`;
+            status.textContent = myRankIdx === 0
+              ? "あなたが1位です！"
+              : `回答済み（現在 ${myRankIdx + 1} 位 / 1位は ${firstTeam}）`;
           } else {
             btn.disabled = false;
-            status.textContent = "受付中！今すぐ押せる";
+            status.textContent = order.length === 0
+              ? "受付中！今すぐ押せる"
+              : `受付中！現在1位は ${firstTeam}（押すと ${order.length + 1} 位）`;
           }
         }
       }, (err) => {
@@ -298,8 +468,9 @@
       try {
         await setDoc(doc(db, "rooms", roomId), {
           isOpen: false,
-          buzzedTeam: null,
-          scores: DEFAULT_TEAMS,
+          teams: [...DEFAULT_TEAM_NAMES],
+          buzzOrder: [],
+          scores: { ...DEFAULT_SCORES },
           updatedAt: serverTimestamp()
         });
         currentRoomId = roomId;
@@ -311,22 +482,22 @@
         showView("host");
         subscribeRoom(roomId, "host");
       } catch (err) {
-        showError("データベースに接続できません（Firestore未作成またはルール制限の可能性があります）: " + err.message);
+        showError("データベースに接続できません: " + err.message);
       }
     });
 
     $("joinBtn").addEventListener("click", async () => {
       $("homeError").classList.add("hidden");
       const roomId = $("joinRoomInput").value.trim().toUpperCase();
-      const team = $("joinTeamSelect").value;
       if (!roomId) return showError("ルームIDを入力してください。");
       try {
         const snap = await getDoc(doc(db, "rooms", roomId));
         if (!snap.exists()) return showError("指定されたルームが見つかりません。");
+        const teams = getTeamList(snap.data());
+        currentTeam = syncTeamSelect($("joinTeamSelect"), teams, $("joinTeamSelect").value);
         currentRoomId = roomId;
-        currentTeam = team;
         $("playerRoomLabel").textContent = roomId;
-        $("playerTeamLabel").textContent = team;
+        $("playerTeamLabel").textContent = currentTeam;
         showView("player");
         subscribeRoom(roomId, "player");
       } catch (err) {
@@ -334,59 +505,96 @@
       }
     });
 
+    $("playerTeamSwitch").addEventListener("change", (e) => {
+      currentTeam = e.target.value;
+      $("playerTeamLabel").textContent = currentTeam;
+      if (latestRoom) subscribeRoom(currentRoomId, "player");
+    });
+
+    $("addTeamBtn").addEventListener("click", async () => {
+      if (!currentRoomId || !latestRoom) return;
+      const name = $("newTeamInput").value.trim();
+      if (!name) return;
+      const teams = getTeamList(latestRoom);
+      if (teams.includes(name)) return alert("同じチーム名がすでにあります。");
+      const nextTeams = [...teams, name];
+      const nextScores = { ...(latestRoom.scores || {}), [name]: 0 };
+      await updateDoc(doc(db, "rooms", currentRoomId), {
+        teams: nextTeams,
+        scores: nextScores
+      });
+      $("newTeamInput").value = "";
+    });
+
     $("openBuzzBtn").addEventListener("click", async () => {
       if (!currentRoomId) return;
       playBeep(660, 0.12);
-      await updateDoc(doc(db, "rooms", currentRoomId), { isOpen: true, buzzedTeam: null });
+      await updateDoc(doc(db, "rooms", currentRoomId), { isOpen: true, buzzOrder: [] });
     });
 
     $("resetBuzzBtn").addEventListener("click", async () => {
       if (!currentRoomId) return;
-      await updateDoc(doc(db, "rooms", currentRoomId), { isOpen: false, buzzedTeam: null });
+      await updateDoc(doc(db, "rooms", currentRoomId), { isOpen: false, buzzOrder: [] });
     });
 
     $("correctBtn").addEventListener("click", async () => {
-      if (!currentRoomId || !latestRoom?.buzzedTeam) return;
+      const order = latestRoom?.buzzOrder || [];
+      if (!currentRoomId || order.length === 0) return;
       const pts = Number($("pointsInput").value) || 10;
-      const team = latestRoom.buzzedTeam;
-      const nextScores = { ...latestRoom.scores, [team]: (latestRoom.scores?.[team] || 0) + pts };
+      const team = order[0];
+      const nextScores = { ...(latestRoom.scores || {}), [team]: Number(latestRoom.scores?.[team] || 0) + pts };
       await updateDoc(doc(db, "rooms", currentRoomId), {
         scores: nextScores,
         isOpen: false,
-        buzzedTeam: null
+        buzzOrder: []
       });
     });
 
     $("wrongBtn").addEventListener("click", async () => {
-      if (!currentRoomId || !latestRoom?.buzzedTeam) return;
+      const order = latestRoom?.buzzOrder || [];
+      if (!currentRoomId || order.length === 0) return;
       const pts = Number($("pointsInput").value) || 10;
-      const team = latestRoom.buzzedTeam;
-      const nextScores = { ...latestRoom.scores, [team]: (latestRoom.scores?.[team] || 0) - pts };
+      const team = order[0];
+      const nextScores = { ...(latestRoom.scores || {}), [team]: Number(latestRoom.scores?.[team] || 0) - pts };
+      const nextOrder = order.slice(1);
       await updateDoc(doc(db, "rooms", currentRoomId), {
         scores: nextScores,
         isOpen: true,
-        buzzedTeam: null
+        buzzOrder: nextOrder
       });
     });
 
     $("buzzerBtn").addEventListener("click", async () => {
-      if (!currentRoomId || !currentTeam || !latestRoom?.isOpen || latestRoom?.buzzedTeam) return;
+      if (!currentRoomId || !currentTeam || !latestRoom?.isOpen) return;
+      const currentOrder = Array.isArray(latestRoom.buzzOrder) ? latestRoom.buzzOrder : [];
+      if (currentOrder.includes(currentTeam)) return;
       playBeep(880, 0.2);
-      await updateDoc(doc(db, "rooms", currentRoomId), { buzzedTeam: currentTeam });
+      const nextOrder = [...currentOrder, currentTeam];
+      await updateDoc(doc(db, "rooms", currentRoomId), { buzzOrder: nextOrder });
     });
 
     $("hostBackBtn").addEventListener("click", () => {
       if (unsubscribe) unsubscribe();
+      latestRoom = null;
       showView("home");
     });
+
     $("playerBackBtn").addEventListener("click", () => {
       if (unsubscribe) unsubscribe();
+      latestRoom = null;
       showView("home");
+    });
+
+    $("joinRoomInput").addEventListener("input", (e) => {
+      clearTimeout(roomLookupTimer);
+      roomLookupTimer = setTimeout(() => loadRoomTeamsToJoin(e.target.value), 300);
     });
 
     const params = new URLSearchParams(location.search);
     if (params.get("room")) {
-      $("joinRoomInput").value = params.get("room").toUpperCase();
+      const code = params.get("room").toUpperCase();
+      $("joinRoomInput").value = code;
+      loadRoomTeamsToJoin(code);
     }
   </script>
 </body>
