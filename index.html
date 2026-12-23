@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>QUIZ BUZZER LIVE - チーム対抗 早押しボタン</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Noto Sans JP & Orbitron for game feel) -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+    <!-- QRCode.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #090d16;
+            color: #f8fafc;
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+        .font-display {
+            font-family: 'Orbitron', 'Noto Sans JP', sans-serif;
+        }
+        /* ネオン・発光エフェクト */
+        .neon-text-blue { text-shadow: 0 0 10px rgba(56, 189, 248, 0.8), 0 0 20px rgba(56, 189, 248, 0.4); }
+        
+        /* 立体的な早押しボタン */
+        .buzzer-btn {
+            position: relative;
+            transition: all 0.08s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 
+                0 18px 0 #7f1d1d,
+                0 25px 35px rgba(0, 0, 0, 0.8),
+                inset 0 8px 15px rgba(255, 255, 255, 0.4),
+                inset 0 -8px 20px rgba(0, 0, 0, 0.3);
+        }
+        .buzzer-btn:active:not(:disabled), .buzzer-btn.pressed {
+            transform: translateY(14px);
+            box-shadow: 
+                0 4px 0 #7f1d1d,
+                0 8px 15px rgba(0, 0, 0, 0.8),
+                inset 0 4px 10px rgba(255, 255, 255, 0.3);
+        }
+        .buzzer-btn:disabled {
+            filter: grayscale(0.4) brightness(0.8);
+            cursor: not-allowed;
+        }
+
+        /* 1位獲得時のパルスアニメーション */
+        @keyframes winnerPulse {
+            0%, 100% { transform: scale(1); filter: brightness(1); }
+            50% { transform: scale(1.03); filter: brightness(1.2); }
+        }
+        .animate-winner {
+            animation: winnerPulse 1.2s infinite ease-in-out;
+        }
+        
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-[#090d16] to-black">
+
+    <!-- 共通ヘッダー -->
+    <header class="w-full px-4 py-3 flex items-center justify-between border-b border-slate-800/80 bg-slate-950/60 backdrop-blur-md sticky top-0 z-40">
+        <div class="flex items-center gap-2 cursor-pointer" onclick="app.showView('landing')">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/30">
+                <i data-lucide="zap" class="w-5 h-5 text-white fill-white"></i>
+            </div>
+            <span class="font-display font-black text-lg tracking-wider bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">QUIZ BUZZER</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <!-- ミュート切り替え -->
+            <button id="mute-btn" onclick="app.toggleMute()" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition flex items-center gap-1.5 text-sm font-bold border border-slate-700" title="効果音 ON/OFF">
+                <i data-lucide="volume-2" id="mute-icon" class="w-4 h-4 text-cyan-400"></i>
+                <span class="hidden sm:inline" id="mute-label">音ON</span>
+            </button>
+            <!-- 接続ステータス -->
+            <div id="conn-status" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-medium text-slate-400">
+                <span id="conn-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                <span id="conn-text" class="hidden sm:inline">接続中...</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 w-full max-w-7xl mx-auto p-4 flex flex-col">
+
+        <!-- 1. トップ画面（モード選択） -->
+        <section id="view-landing" class="flex-1 flex flex-col items-center justify-center py-8 gap-8">
+            <div class="text-center space-y-3">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-bold tracking-widest uppercase">
+                    <i data-lucide="users" class="w-3.5 h-3.5"></i> チーム戦・リアルタイム同期
+                </div>
+                <h1 class="text-4xl sm:text-6xl font-black tracking-tight text-white">
+                    みんなde<span class="bg-gradient-to-r from-cyan-400 via-blue-400 to-purple-400 bg-clip-text text-transparent neon-text-blue">早押しクイズ</span>
+                </h1>
+                <p class="text-slate-400 max-w-md mx-auto text-sm sm:text-base">
+                    QRコードを読み込むだけで、みんなのスマホがクイズ番組の早押しボタンに早変わり！
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-3xl">
+                <!-- 主催者カード -->
+                <button onclick="app.startHostMode()" class="group relative p-8 rounded-2xl bg-slate-900/80 border-2 border-slate-800 hover:border-cyan-500/70 transition-all duration-300 text-left flex flex-col gap-4 overflow-hidden shadow-xl hover:shadow-cyan-500/20">
+                    <div class="absolute -right-6 -top-6 w-32 h-32 bg-cyan-500/10 rounded-full blur-2xl group-hover:bg-cyan-500/20 transition"></div>
+                    <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/30">
+                        <i data-lucide="monitor" class="w-8 h-8 text-white"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-2xl font-black text-white group-hover:text-cyan-300 transition">主催する（ホスト）</h2>
+                        <p class="text-slate-400 text-sm mt-1">QRコード表示、早押し判定、配点設定、チームスコア管理ができます。</p>
+                    </div>
+                    <div class="mt-auto pt-2 flex items-center text-cyan-400 font-bold text-sm">
+                        ルームを作成する <i data-lucide="arrow-right" class="w-4 h-4 ml-1 group-hover:translate-x-1 transition"></i>
+                    </div>
+                </button>
+
+                <!-- 参加者カード -->
+                <button onclick="app.showJoinScreen()" class="group relative p-8 rounded-2xl bg-slate-900/80 border-2 border-slate-800 hover:border-rose-500/70 transition-all duration-300 text-left flex flex-col gap-4 overflow-hidden shadow-xl hover:shadow-rose-500/20">
+                    <div class="absolute -right-6 -top-6 w-32 h-32 bg-rose-500/10 rounded-full blur-2xl group-hover:bg-rose-500/20 transition"></div>
+                    <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-rose-500 to-orange-500 flex items-center justify-center shadow-lg shadow-rose-500/30">
+                        <i data-lucide="smartphone" class="w-8 h-8 text-white"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-2xl font-black text-white group-hover:text-rose-300 transition">参加する（プレイヤー）</h2>
+                        <p class="text-slate-400 text-sm mt-1">ルームIDを入力し、チームを選んで早押しボタンに参加します。</p>
+                    </div>
+                    <div class="mt-auto pt-2 flex items-center text-rose-400 font-bold text-sm">
+                        ルームに参加する <i data-lucide="arrow-right" class="w-4 h-4 ml-1 group-hover:translate-x-1 transition"></i>
+                    </div>
+                </button>
+            </div>
+        </section>
+
+        <!-- 2. 主催者画面（ホスト） -->
+        <section id="view-host" class="hidden flex-1 flex flex-col gap-4">
+            <!-- 上部バー：ルームID & QR & コントロール -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <!-- QRコード・ルーム情報 -->
+                <div class="lg:col-span-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex items-center gap-4 shadow-lg">
+                    <div onclick="app.openQrModal()" class="bg-white p-2 rounded-xl cursor-pointer hover:scale-105 transition shrink-0 shadow-md" title="クリックで拡大">
+                        <div id="host-qrcode-small"></div>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">ルームID</div>
+                        <div id="host-room-id" class="font-display text-3xl font-black text-cyan-400 tracking-widest">------</div>
+                        <div class="flex flex-wrap gap-2 mt-2">
+                            <button onclick="app.openQrModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white flex items-center gap-1 border border-slate-700">
+                                <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> QR拡大
+                            </button>
+                            <button onclick="app.copyRoomUrl()" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-xs font-bold text-cyan-300 flex items-center gap-1 border border-cyan-500/30">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i> URLコピー
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- メイン操作ボタン & 配点設定 -->
+                <div class="lg:col-span-8 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+                    <div class="flex items-center gap-3">
+                        <div id="host-status-badge" class="px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-sm font-black flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span> 受付中
+                        </div>
+                        <span class="text-sm text-slate-400 font-bold">
+                            参加者: <span id="host-player-count" class="text-white text-base">0</span>名
+                        </span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <!-- 今回の配点設定 -->
+                        <div class="flex items-center gap-1.5 bg-slate-950/90 border border-amber-500/40 rounded-xl px-2.5 py-1.5 shadow-inner">
+                            <span class="text-xs font-black text-amber-400 whitespace-nowrap flex items-center gap-1">
+                                <i data-lucide="trophy" class="w-3.5 h-3.5"></i> 配点:
+                            </span>
+                            <input type="number" id="host-point-input" value="10" min="1" max="999" onchange="app.setPoints(this.value)" oninput="app.setPoints(this.value)" class="w-14 px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none text-amber-300 font-display font-black text-center text-sm">
+                            <span class="text-xs font-bold text-slate-400 mr-1">pt</span>
+                            <div class="hidden sm:flex items-center gap-1">
+                                <button onclick="app.setPoints(10)" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-amber-500/20 hover:text-amber-300 text-slate-300 text-[11px] font-black border border-slate-700 transition">10</button>
+                                <button onclick="app.setPoints(20)" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-amber-500/20 hover:text-amber-300 text-slate-300 text-[11px] font-black border border-slate-700 transition">20</button>
+                                <button onclick="app.setPoints(30)" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-amber-500/20 hover:text-amber-300 text-slate-300 text-[11px] font-black border border-slate-700 transition">30</button>
+                                <button onclick="app.setPoints(50)" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-amber-500/20 hover:text-amber-300 text-slate-300 text-[11px] font-black border border-slate-700 transition">50</button>
+                            </div>
+                        </div>
+                        <button onclick="app.openTeamModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm flex items-center gap-1.5 border border-slate-700 transition">
+                            <i data-lucide="settings" class="w-4 h-4"></i> チーム設定
+                        </button>
+                        <button onclick="app.resetBuzzes()" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-black text-sm flex items-center gap-2 shadow-lg shadow-cyan-500/30 active:scale-95 transition">
+                            <i data-lucide="rotate-ccw" class="w-4 h-4"></i> 次の問題へ（リセット）
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- チームスコアボード -->
+            <div id="host-scoreboard" class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <!-- JSで動的生成 -->
+            </div>
+
+            <!-- 早押し判定エリア & 参加者リスト -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1">
+                <!-- 1位ハイライト & 判定エリア -->
+                <div class="lg:col-span-8 flex flex-col gap-4">
+                    <div id="host-winner-card" class="flex-1 min-h-[260px] rounded-3xl bg-slate-900/90 border-2 border-slate-800 p-6 flex flex-col items-center justify-center text-center relative overflow-hidden shadow-2xl transition-all duration-300">
+                        <!-- 待機中 -->
+                        <div id="winner-empty" class="space-y-3">
+                            <div class="w-20 h-20 mx-auto rounded-full bg-slate-800/80 border border-slate-700 flex items-center justify-center">
+                                <i data-lucide="radio" class="w-10 h-10 text-slate-500 animate-pulse"></i>
+                            </div>
+                            <h3 class="text-2xl font-black text-slate-300">早押し待機中...</h3>
+                            <p class="text-slate-500 text-sm">参加者がボタンを押すと、ここに大きく表示されます</p>
+                        </div>
+
+                        <!-- 1位表示 -->
+                        <div id="winner-active" class="hidden w-full flex flex-col items-center gap-4 z-10">
+                            <div id="winner-team-badge" class="px-4 py-1 rounded-full text-sm font-black text-white shadow-md">
+                                チーム名
+                            </div>
+                            <div class="space-y-1">
+                                <div class="text-amber-400 font-display font-black text-sm tracking-widest uppercase">1ST ANSWERER</div>
+                                <div id="winner-name" class="text-4xl sm:text-6xl font-black text-white drop-shadow-lg">名前</div>
+                            </div>
+                            <div class="flex flex-wrap justify-center gap-3 mt-4 w-full max-w-md">
+                                <button onclick="app.judgeAnswer(true)" class="flex-1 min-w-[160px] py-4 px-6 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 text-white font-black text-xl shadow-lg shadow-emerald-500/30 active:scale-95 transition flex items-center justify-center gap-2">
+                                    <i data-lucide="check-circle-2" class="w-6 h-6"></i> 正解！ (<span id="winner-correct-pts">+10</span>pt)
+                                </button>
+                                <button onclick="app.judgeAnswer(false)" class="flex-1 min-w-[140px] py-4 px-6 rounded-2xl bg-gradient-to-b from-rose-500 to-rose-700 hover:from-rose-400 hover:to-rose-600 text-white font-black text-xl shadow-lg shadow-rose-500/30 active:scale-95 transition flex items-center justify-center gap-2">
+                                    <i data-lucide="x-circle" class="w-6 h-6"></i> 不正解
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2位以降の早押しリスト -->
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-sm font-black text-slate-300 flex items-center gap-1.5">
+                                <i data-lucide="list-ordered" class="w-4 h-4 text-cyan-400"></i> 早押し順リスト
+                            </h3>
+                            <span id="host-buzz-count" class="text-xs font-bold text-slate-500">0件</span>
+                        </div>
+                        <div id="host-buzz-list" class="flex flex-wrap gap-2">
+                            <span class="text-xs text-slate-600">まだ誰も押していません</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右側：参加者一覧（チーム別） -->
+                <div class="lg:col-span-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col max-h-[460px]">
+                    <h3 class="text-sm font-black text-slate-300 flex items-center gap-1.5 mb-3">
+                        <i data-lucide="users" class="w-4 h-4 text-cyan-400"></i> 参加者一覧
+                    </h3>
+                    <div id="host-players-list" class="flex-1 overflow-y-auto space-y-3 pr-1">
+                        <!-- JSで動的生成 -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. 参加者：ルーム参加画面 -->
+        <section id="view-join" class="hidden flex-1 flex flex-col items-center justify-center py-4">
+            <div class="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+                <div class="text-center">
+                    <h2 class="text-2xl font-black text-white">クイズに参加する</h2>
+                    <p class="text-slate-400 text-sm mt-1">ルームID・ニックネーム・チームを入力してください</p>
+                </div>
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-400 mb-1.5">ルームID (6桁の英数字)</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="join-room-input" maxlength="6" placeholder="例: ABC123" class="flex-1 px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:outline-none text-white font-display font-bold text-lg tracking-widest uppercase">
+                            <button onclick="app.loadRoomForJoin()" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-400 font-bold text-sm border border-slate-700 transition">
+                                読込
+                            </button>
+                        </div>
+                        <p id="join-room-error" class="hidden text-xs text-rose-400 font-bold mt-1.5"></p>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-400 mb-1.5">あなたのニックネーム</label>
+                        <input type="text" id="join-name-input" maxlength="12" placeholder="例: たろう" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:outline-none text-white font-bold text-lg">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-400 mb-2">所属チームを選択</label>
+                        <div id="join-team-grid" class="grid grid-cols-2 gap-2.5">
+                            <div class="col-span-2 text-center py-4 text-xs text-slate-500 bg-slate-950/50 rounded-xl border border-dashed border-slate-800">
+                                ルームIDを読み込むとチームが表示されます
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <button id="join-submit-btn" onclick="app.joinRoom()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-black text-lg shadow-lg shadow-cyan-500/30 active:scale-95 transition">
+                    このチームで参加する！
+                </button>
+            </div>
+        </section>
+
+        <!-- 4. 参加者：早押しボタン画面 -->
+        <section id="view-player" class="hidden flex-1 flex flex-col justify-between py-2 gap-4">
+            <!-- プレイヤー情報バー -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 flex items-center justify-between shadow-lg">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div id="player-team-dot" class="w-4 h-4 rounded-full shrink-0 shadow"></div>
+                    <div class="min-w-0">
+                        <div id="player-display-name" class="font-black text-white text-base truncate">名前</div>
+                        <div id="player-display-team" class="text-xs font-bold text-slate-400 truncate">チーム名</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="app.changeTeamPrompt()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700">
+                        チーム変更
+                    </button>
+                    <button onclick="app.leaveRoom()" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/50 text-slate-400 hover:text-rose-400 border border-slate-700" title="退出">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 順位・ステータス表示 -->
+            <div id="player-status-banner" class="w-full py-4 px-4 rounded-2xl bg-slate-900/80 border border-slate-800 text-center transition-all duration-300">
+                <div id="player-status-text" class="text-xl sm:text-2xl font-black text-slate-300">待機中... いつでも押せます！</div>
+                <div id="player-status-sub" class="text-xs font-bold text-slate-500 mt-1">ルーム: <span id="player-room-label">------</span></div>
+            </div>
+
+            <!-- メイン早押しボタン -->
+            <div class="flex-1 flex items-center justify-center py-4">
+                <button id="main-buzzer-btn" onclick="app.pressBuzzer()" class="buzzer-btn w-64 h-64 sm:w-80 sm:h-80 rounded-full bg-gradient-to-b from-rose-500 via-red-600 to-red-700 border-8 border-red-900/50 flex flex-col items-center justify-center gap-2 select-none focus:outline-none">
+                    <span class="text-white font-display font-black text-4xl sm:text-5xl tracking-wider drop-shadow-md">PUSH!</span>
+                    <span class="text-red-100 font-black text-sm tracking-widest">早押しボタン</span>
+                </button>
+            </div>
+
+            <!-- 現在のスコア（ミニ表示） -->
+            <div id="player-mini-scores" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <!-- JSで動的生成 -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- QRコード拡大モーダル -->
+    <div id="modal-qr" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="app.closeModal('modal-qr')">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl p-8 max-w-sm w-full text-center space-y-5 shadow-2xl" onclick="event.stopPropagation()">
+            <h3 class="text-xl font-black text-white">スマホでスキャンして参加</h3>
+            <div class="bg-white p-4 rounded-2xl inline-block mx-auto shadow-lg">
+                <div id="host-qrcode-large"></div>
+            </div>
+            <div>
+                <div class="text-xs text-slate-400 font-bold uppercase">ルームID</div>
+                <div id="modal-qr-room-id" class="font-display text-4xl font-black text-cyan-400 tracking-widest">------</div>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="app.copyRoomUrl()" class="flex-1 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-sm">
+                    URLをコピー
+                </button>
+                <button onclick="app.closeModal('modal-qr')" class="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm">
+                    閉じる
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- チーム設定モーダル（主催者用） -->
+    <div id="modal-teams" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="app.closeModal('modal-teams')">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl max-h-[85vh] flex flex-col" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between">
+                <h3 class="text-xl font-black text-white">チーム設定</h3>
+                <button onclick="app.closeModal('modal-teams')" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <div id="team-editor-list" class="space-y-2.5 overflow-y-auto flex-1 pr-1">
+                <!-- JSで動的生成 -->
+            </div>
+            <div class="flex gap-2 pt-2 border-t border-slate-800">
+                <button onclick="app.addTeamEditorRow()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-400 font-bold text-sm flex items-center gap-1 border border-slate-700">
+                    <i data-lucide="plus" class="w-4 h-4"></i> チーム追加
+                </button>
+                <button onclick="app.saveTeamSettings()" class="flex-1 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-sm">
+                    設定を保存
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- トースト通知 -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-slate-800 border border-slate-600 text-white font-bold text-sm shadow-2xl opacity-0 pointer-events-none transition-all duration-300">
+        通知メッセージ
+    </div>
+
+    <!-- Firebase & アプリロジック -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, arrayUnion } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- 環境変数 & Firebase初期化 ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'quiz-buzzer-default';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+
+        // Web Audio API 効果音エンジン
+        const SoundFX = {
+            ctx: null,
+            muted: false,
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+            // 早押し音「ピーン！」
+            buzz() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1046.5, now); // C6
+                osc.frequency.exponentialRampToValueAtTime(1567.98, now + 0.08); // G6
+                gain.gain.setValueAtTime(0.35, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.45);
+            },
+            // 正解音「ピンポーン！」
+            correct() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const playTone = (freq, start, dur) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + start);
+                    gain.gain.setValueAtTime(0.3, now + start);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + start + dur);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + start);
+                    osc.stop(now + start + dur);
+                };
+                playTone(1046.5, 0, 0.25);     // ピン
+                playTone(783.99, 0.18, 0.6);   // ポーン
+            },
+            // 不正解音「ブブー！」
+            wrong() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const playTone = (start, dur) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(140, now + start);
+                    gain.gain.setValueAtTime(0.22, now + start);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + start + dur);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + start);
+                    osc.stop(now + start + dur);
+                };
+                playTone(0, 0.18);
+                playTone(0.22, 0.35);
+            },
+            // リセット音
+            reset() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(600, now);
+                osc.frequency.exponentialRampToValueAtTime(300, now + 0.12);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            }
+        };
+
+        // デフォルトチーム
+        const DEFAULT_TEAMS = [
+            { id: 't_red', name: '赤チーム', color: '#ef4444', score: 0 },
+            { id: 't_blue', name: '青チーム', color: '#3b82f6', score: 0 },
+            { id: 't_yellow', name: '黄チーム', color: '#eab308', score: 0 },
+            { id: 't_green', name: '緑チーム', color: '#22c55e', score: 0 }
+        ];
+
+        // アプリ状態管理
+        const state = {
+            role: null, // 'host' | 'player'
+            roomId: null,
+            roomData: null,
+            unsubRoom: null,
+            lastBuzzCount: 0,
+            currentPoints: 10,
+            player: {
+                id: 'p_' + Math.random().toString(36).substring(2, 10),
+                name: '',
+                teamId: null
+            },
+            joinLoadedTeams: [],
+            selectedJoinTeamId: null
+        };
+
+        // Firestore ドキュメント参照ヘルパー
+        const getRoomRef = (roomId) => doc(db, 'artifacts', appId, 'public', 'data', 'quiz_rooms', roomId);
+
+        // アプリ本体
+        window.app = {
+            async init() {
+                lucide.createIcons();
+                try {
+                    if (firebaseConfig) {
+                        const fbApp = initializeApp(firebaseConfig);
+                        auth = getAuth(fbApp);
+                        db = getFirestore(fbApp);
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            await signInWithCustomToken(auth, __initial_auth_token);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                        currentUser = auth.currentUser;
+                        this.updateConnStatus(true, 'オンライン');
+                    } else {
+                        this.updateConnStatus(false, '設定なし');
+                    }
+                } catch (e) {
+                    console.error('Firebase init error:', e);
+                    this.updateConnStatus(false, '接続エラー');
+                }
+
+                // URLパラメータ ?room=XXXXXX のチェック
+                const params = new URLSearchParams(window.location.search);
+                const roomParam = params.get('room');
+                if (roomParam) {
+                    document.getElementById('join-room-input').value = roomParam.toUpperCase();
+                    this.showJoinScreen();
+                    this.loadRoomForJoin();
+                }
+            },
+
+            updateConnStatus(ok, text) {
+                const dot = document.getElementById('conn-dot');
+                const label = document.getElementById('conn-text');
+                dot.className = `w-2 h-2 rounded-full ${ok ? 'bg-emerald-400' : 'bg-rose-500'}`;
+                label.textContent = text;
+            },
+
+            showView(viewId) {
+                ['landing', 'host', 'join', 'player'].forEach(v => {
+                    document.getElementById(`view-${v}`).classList.add('hidden');
+                });
+                document.getElementById(`view-${viewId}`).classList.remove('hidden');
+                lucide.createIcons();
+            },
+
+            showToast(msg) {
+                const el = document.getElementById('toast');
+                el.textContent = msg;
+                el.classList.remove('opacity-0', 'pointer-events-none');
+                setTimeout(() => {
+                    el.classList.add('opacity-0', 'pointer-events-none');
+                }, 2500);
+            },
+
+            toggleMute() {
+                SoundFX.muted = !SoundFX.muted;
+                const icon = document.getElementById('mute-icon');
+                const label = document.getElementById('mute-label');
+                if (SoundFX.muted) {
+                    icon.setAttribute('data-lucide', 'volume-x');
+                    icon.className = 'w-4 h-4 text-slate-400';
+                    label.textContent = '消音中';
+                } else {
+                    icon.setAttribute('data-lucide', 'volume-2');
+                    icon.className = 'w-4 h-4 text-cyan-400';
+                    label.textContent = '音ON';
+                    SoundFX.reset();
+                }
+                lucide.createIcons();
+            },
+
+            generateRoomId() {
+                const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+                let id = '';
+                for (let i = 0; i < 6; i++) id += chars.charAt(Math.floor(Math.random() * chars.length));
+                return id;
+            },
+
+            // --- 主催者モード ---
+            async startHostMode() {
+                if (!currentUser || !db) {
+                    this.showToast('データベースに接続できていません');
+                    return;
+                }
+                SoundFX.init();
+                const roomId = this.generateRoomId();
+                state.role = 'host';
+                state.roomId = roomId;
+
+                const initialData = {
+                    roomId,
+                    createdAt: Date.now(),
+                    teams: JSON.parse(JSON.stringify(DEFAULT_TEAMS)),
+                    players: {},
+                    buzzes: [],
+                    status: 'open'
+                };
+
+                try {
+                    await setDoc(getRoomRef(roomId), initialData);
+                    document.getElementById('host-room-id').textContent = roomId;
+                    document.getElementById('modal-qr-room-id').textContent = roomId;
+                    this.renderQrCodes(roomId);
+                    this.subscribeRoom(roomId);
+                    this.showView('host');
+                    this.showToast(`ルーム ${roomId} を作成しました！`);
+                } catch (e) {
+                    console.error(e);
+                    this.showToast('ルーム作成に失敗しました');
+                }
+            },
+
+            renderQrCodes(roomId) {
+                const url = `${window.location.origin}${window.location.pathname}?room=${roomId}`;
+                const smallEl = document.getElementById('host-qrcode-small');
+                const largeEl = document.getElementById('host-qrcode-large');
+                smallEl.innerHTML = '';
+                largeEl.innerHTML = '';
+                new QRCode(smallEl, { text: url, width: 84, height: 84, correctLevel: QRCode.CorrectLevel.M });
+                new QRCode(largeEl, { text: url, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+            },
+
+            openQrModal() {
+                document.getElementById('modal-qr').classList.remove('hidden');
+            },
+            closeModal(id) {
+                document.getElementById(id).classList.add('hidden');
+            },
+
+            copyRoomUrl() {
+                const url = `${window.location.origin}${window.location.pathname}?room=${state.roomId}`;
+                const input = document.createElement('input');
+                input.value = url;
+                document.body.appendChild(input);
+                input.select();
+                document.execCommand('copy');
+                document.body.removeChild(input);
+                this.showToast('参加用URLをコピーしました！');
+            },
+
+            // リアルタイム同期リスナー
+            subscribeRoom(roomId) {
+                if (state.unsubRoom) state.unsubRoom();
+                state.unsubRoom = onSnapshot(getRoomRef(roomId), (snap) => {
+                    if (!snap.exists()) return;
+                    const data = snap.data();
+                    const prevBuzzLen = state.lastBuzzCount;
+                    state.roomData = data;
+                    state.lastBuzzCount = (data.buzzes || []).length;
+
+                    // 新しい早押しがあったら効果音
+                    if (state.role === 'host' && state.lastBuzzCount > prevBuzzLen) {
+                        SoundFX.buzz();
+                    }
+
+                    if (state.role === 'host') {
+                        this.renderHostUI(data);
+                    } else if (state.role === 'player') {
+                        this.renderPlayerUI(data);
+                    }
+                }, (err) => {
+                    console.error('Snapshot error:', err);
+                });
+            },
+
+            renderHostUI(data) {
+                const teams = data.teams || [];
+                const playersObj = data.players || {};
+                const players = Object.values(playersObj);
+                const buzzes = [...(data.buzzes || [])].sort((a, b) => a.timestamp - b.timestamp);
+
+                // 参加者数
+                document.getElementById('host-player-count').textContent = players.length;
+
+                // スコアボード
+                const sbEl = document.getElementById('host-scoreboard');
+                sbEl.innerHTML = teams.map(t => `
+                    <div class="rounded-2xl bg-slate-900/90 border-2 p-3 flex flex-col gap-2 shadow-lg" style="border-color: ${t.color}66">
+                        <div class="flex items-center justify-between">
+                            <span class="font-black text-sm truncate" style="color: ${t.color}">${this.escapeHtml(t.name)}</span>
+                            <span class="text-xs font-bold text-slate-500">${players.filter(p => p.teamId === t.id).length}人</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-display font-black text-3xl text-white">${t.score}</span>
+                            <div class="flex items-center gap-1">
+                                <button onclick="app.adjustScore('${t.id}', -1)" class="px-2 h-7 rounded-lg bg-slate-800 hover:bg-rose-900/50 text-slate-300 hover:text-rose-300 font-black text-xs flex items-center justify-center transition" title="1点引く">-1</button>
+                                <button onclick="app.adjustScore('${t.id}', 1)" class="px-2 h-7 rounded-lg bg-slate-800 hover:bg-emerald-900/50 text-white hover:text-emerald-300 font-black text-xs flex items-center justify-center transition" title="1点足す">+1</button>
+                                <button onclick="app.adjustScore('${t.id}', 10)" class="px-2 h-7 rounded-lg bg-slate-800 hover:bg-amber-500/30 text-amber-300 font-black text-xs flex items-center justify-center border border-amber-500/30 transition" title="10点足す">+10</button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+
+                // 1位ハイライト表示
+                const winnerEmpty = document.getElementById('winner-empty');
+                const winnerActive = document.getElementById('winner-active');
+                const winnerCard = document.getElementById('host-winner-card');
+
+                if (buzzes.length === 0) {
+                    winnerEmpty.classList.remove('hidden');
+                    winnerActive.classList.add('hidden');
+                    winnerCard.style.borderColor = '#1e293b';
+                    winnerCard.style.boxShadow = '';
+                } else {
+                    const first = buzzes[0];
+                    const team = teams.find(t => t.id === first.teamId) || { name: '不明', color: '#38bdf8' };
+                    winnerEmpty.classList.add('hidden');
+                    winnerActive.classList.remove('hidden');
+                    winnerCard.style.borderColor = team.color;
+                    winnerCard.style.boxShadow = `0 0 40px ${team.color}44`;
+                    const badge = document.getElementById('winner-team-badge');
+                    badge.textContent = team.name;
+                    badge.style.backgroundColor = team.color;
+                    document.getElementById('winner-name').textContent = first.playerName;
+                }
+
+                // 早押し順リスト
+                document.getElementById('host-buzz-count').textContent = `${buzzes.length}件`;
+                const buzzListEl = document.getElementById('host-buzz-list');
+                if (buzzes.length === 0) {
+                    buzzListEl.innerHTML = `<span class="text-xs text-slate-600">まだ誰も押していません</span>`;
+                } else {
+                    const t0 = buzzes[0].timestamp;
+                    buzzListEl.innerHTML = buzzes.map((b, idx) => {
+                        const team = teams.find(t => t.id === b.teamId) || { name: '不明', color: '#64748b' };
+                        const diff = idx === 0 ? '1位' : `+${((b.timestamp - t0) / 1000).toFixed(2)}秒`;
+                        return `
+                            <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950 border text-sm font-bold" style="border-color: ${team.color}">
+                                <span class="text-xs px-1.5 py-0.5 rounded text-white font-black" style="background-color: ${team.color}">${idx + 1}</span>
+                                <span class="text-white">${this.escapeHtml(b.playerName)}</span>
+                                <span class="text-xs text-slate-400">${diff}</span>
+                            </div>
+                        `;
+                    }).join('');
+                }
+
+                // 参加者一覧（チーム別）
+                const plistEl = document.getElementById('host-players-list');
+                plistEl.innerHTML = teams.map(t => {
+                    const members = players.filter(p => p.teamId === t.id);
+                    return `
+                        <div class="bg-slate-950/60 rounded-xl p-2.5 border border-slate-800/80">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <span class="text-xs font-black" style="color: ${t.color}">${this.escapeHtml(t.name)}</span>
+                                <span class="text-[11px] text-slate-500 font-bold">${members.length}名</span>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5">
+                                ${members.length === 0 ? '<span class="text-[11px] text-slate-600">参加者なし</span>' : members.map(m => `
+                                    <span class="px-2 py-0.5 rounded-md bg-slate-800 text-xs font-bold text-slate-200 border border-slate-700">${this.escapeHtml(m.name)}</span>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            },
+
+            setPoints(val) {
+                const pts = Math.max(1, parseInt(val, 10) || 1);
+                state.currentPoints = pts;
+                const input = document.getElementById('host-point-input');
+                if (input && parseInt(input.value, 10) !== pts) {
+                    input.value = pts;
+                }
+                const label = document.getElementById('winner-correct-pts');
+                if (label) {
+                    label.textContent = `+${pts}`;
+                }
+            },
+
+            async adjustScore(teamId, delta) {
+                if (!state.roomData || !state.roomId) return;
+                const teams = state.roomData.teams.map(t => t.id === teamId ? { ...t, score: t.score + delta } : t);
+                await updateDoc(getRoomRef(state.roomId), { teams });
+            },
+
+            async judgeAnswer(isCorrect) {
+                if (!state.roomData || !state.roomData.buzzes || state.roomData.buzzes.length === 0) return;
+                const sorted = [...state.roomData.buzzes].sort((a, b) => a.timestamp - b.timestamp);
+                const first = sorted[0];
+
+                if (isCorrect) {
+                    SoundFX.correct();
+                    const pts = state.currentPoints || 10;
+                    const teams = state.roomData.teams.map(t => t.id === first.teamId ? { ...t, score: t.score + pts } : t);
+                    await updateDoc(getRoomRef(state.roomId), { teams, buzzes: [] });
+                    this.showToast(`正解！ ${first.playerName}さんのチームに +${pts}pt！`);
+                } else {
+                    SoundFX.wrong();
+                    // 不正解の場合は1位を外して次点へ
+                    const remaining = sorted.slice(1);
+                    await updateDoc(getRoomRef(state.roomId), { buzzes: remaining });
+                    this.showToast('不正解！');
+                }
+            },
+
+            async resetBuzzes() {
+                if (!state.roomId) return;
+                SoundFX.reset();
+                await updateDoc(getRoomRef(state.roomId), { buzzes: [] });
+            },
+
+            // チーム設定モーダル
+            openTeamModal() {
+                const list = document.getElementById('team-editor-list');
+                const teams = state.roomData?.teams || [];
+                list.innerHTML = teams.map(t => `
+                    <div class="flex items-center gap-2 team-row" data-id="${t.id}" data-score="${t.score}">
+                        <input type="color" value="${t.color}" class="w-10 h-10 rounded-lg bg-transparent border-0 cursor-pointer team-color">
+                        <input type="text" value="${this.escapeHtml(t.name)}" class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm team-name">
+                        <button onclick="this.parentElement.remove()" class="p-2 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-400">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `).join('');
+                lucide.createIcons();
+                document.getElementById('modal-teams').classList.remove('hidden');
+            },
+            addTeamEditorRow() {
+                const list = document.getElementById('team-editor-list');
+                const id = 't_' + Math.random().toString(36).substring(2, 7);
+                const div = document.createElement('div');
+                div.className = 'flex items-center gap-2 team-row';
+                div.dataset.id = id;
+                div.dataset.score = '0';
+                div.innerHTML = `
+                    <input type="color" value="#a855f7" class="w-10 h-10 rounded-lg bg-transparent border-0 cursor-pointer team-color">
+                    <input type="text" value="新チーム" class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm team-name">
+                    <button onclick="this.parentElement.remove()" class="p-2 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-400">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                `;
+                list.appendChild(div);
+                lucide.createIcons();
+            },
+            async saveTeamSettings() {
+                const rows = document.querySelectorAll('#team-editor-list .team-row');
+                const teams = Array.from(rows).map(r => ({
+                    id: r.dataset.id,
+                    name: r.querySelector('.team-name').value.trim() || 'チーム',
+                    color: r.querySelector('.team-color').value,
+                    score: parseInt(r.dataset.score || '0', 10)
+                }));
+                if (teams.length === 0) {
+                    this.showToast('最低1チーム必要です');
+                    return;
+                }
+                await updateDoc(getRoomRef(state.roomId), { teams });
+                this.closeModal('modal-teams');
+                this.showToast('チーム設定を更新しました');
+            },
+
+            // --- 参加者モード ---
+            showJoinScreen() {
+                this.showView('join');
+            },
+
+            async loadRoomForJoin() {
+                const roomId = document.getElementById('join-room-input').value.trim().toUpperCase();
+                const errEl = document.getElementById('join-room-error');
+                if (roomId.length < 4) {
+                    errEl.textContent = 'ルームIDを入力してください';
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+                try {
+                    const snap = await getDoc(getRoomRef(roomId));
+                    if (!snap.exists()) {
+                        errEl.textContent = 'ルームが見つかりませんでした';
+                        errEl.classList.remove('hidden');
+                        return;
+                    }
+                    errEl.classList.add('hidden');
+                    const data = snap.data();
+                    state.joinLoadedTeams = data.teams || [];
+                    state.roomId = roomId;
+                    if (!state.selectedJoinTeamId && state.joinLoadedTeams.length > 0) {
+                        state.selectedJoinTeamId = state.joinLoadedTeams[0].id;
+                    }
+                    this.renderJoinTeams();
+                } catch (e) {
+                    console.error(e);
+                    errEl.textContent = '読み込みに失敗しました';
+                    errEl.classList.remove('hidden');
+                }
+            },
+
+            renderJoinTeams() {
+                const grid = document.getElementById('join-team-grid');
+                grid.innerHTML = state.joinLoadedTeams.map(t => {
+                    const selected = state.selectedJoinTeamId === t.id;
+                    return `
+                        <button type="button" onclick="app.selectJoinTeam('${t.id}')" class="p-3 rounded-xl font-black text-sm transition flex items-center justify-center gap-2 border-2 ${selected ? 'scale-[1.02] shadow-lg text-white' : 'bg-slate-950 text-slate-300 border-slate-800'}" style="${selected ? `background-color: ${t.color}33; border-color: ${t.color}` : ''}">
+                            <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${t.color}"></span>
+                            <span class="truncate">${this.escapeHtml(t.name)}</span>
+                        </button>
+                    `;
+                }).join('');
+            },
+
+            selectJoinTeam(teamId) {
+                state.selectedJoinTeamId = teamId;
+                this.renderJoinTeams();
+            },
+
+            async joinRoom() {
+                SoundFX.init();
+                const roomId = document.getElementById('join-room-input').value.trim().toUpperCase();
+                const name = document.getElementById('join-name-input').value.trim();
+                if (!roomId) {
+                    this.showToast('ルームIDを入力してください');
+                    return;
+                }
+                if (!name) {
+                    this.showToast('ニックネームを入力してください');
+                    return;
+                }
+                if (state.joinLoadedTeams.length === 0) {
+                    await this.loadRoomForJoin();
+                    if (state.joinLoadedTeams.length === 0) return;
+                }
+                const teamId = state.selectedJoinTeamId || state.joinLoadedTeams[0].id;
+                state.role = 'player';
+                state.roomId = roomId;
+                state.player.name = name;
+                state.player.teamId = teamId;
+
+                try {
+                    await updateDoc(getRoomRef(roomId), {
+                        [`players.${state.player.id}`]: {
+                            id: state.player.id,
+                            name,
+                            teamId
+                        }
+                    });
+                    document.getElementById('player-room-label').textContent = roomId;
+                    this.subscribeRoom(roomId);
+                    this.showView('player');
+                } catch (e) {
+                    console.error(e);
+                    this.showToast('参加に失敗しました');
+                }
+            },
+
+            renderPlayerUI(data) {
+                const teams = data.teams || [];
+                const myTeam = teams.find(t => t.id === state.player.teamId) || teams[0] || { name: 'チーム', color: '#38bdf8' };
+                document.getElementById('player-display-name').textContent = state.player.name;
+                document.getElementById('player-display-team').textContent = myTeam.name;
+                document.getElementById('player-team-dot').style.backgroundColor = myTeam.color;
+
+                const buzzes = [...(data.buzzes || [])].sort((a, b) => a.timestamp - b.timestamp);
+                const myIdx = buzzes.findIndex(b => b.playerId === state.player.id);
+                const btn = document.getElementById('main-buzzer-btn');
+                const banner = document.getElementById('player-status-banner');
+                const stText = document.getElementById('player-status-text');
+
+                if (myIdx === 0) {
+                    stText.textContent = '1位！回答権獲得！';
+                    banner.className = 'w-full py-4 px-4 rounded-2xl bg-amber-500/20 border-2 border-amber-400 text-center animate-winner';
+                    stText.className = 'text-2xl sm:text-3xl font-black text-amber-300';
+                    btn.disabled = true;
+                } else if (myIdx > 0) {
+                    const diff = ((buzzes[myIdx].timestamp - buzzes[0].timestamp) / 1000).toFixed(2);
+                    stText.textContent = `${myIdx + 1}位 (+${diff}秒差)`;
+                    banner.className = 'w-full py-4 px-4 rounded-2xl bg-slate-800/80 border border-slate-600 text-center';
+                    stText.className = 'text-xl sm:text-2xl font-black text-cyan-300';
+                    btn.disabled = true;
+                } else {
+                    stText.textContent = '待機中... いつでも押せます！';
+                    banner.className = 'w-full py-4 px-4 rounded-2xl bg-slate-900/80 border border-slate-800 text-center';
+                    stText.className = 'text-xl sm:text-2xl font-black text-slate-300';
+                    btn.disabled = false;
+                }
+
+                // ミニスコア
+                document.getElementById('player-mini-scores').innerHTML = teams.map(t => `
+                    <div class="rounded-xl bg-slate-900/90 border px-3 py-2 flex items-center justify-between" style="border-color: ${t.color}66">
+                        <span class="text-xs font-bold truncate" style="color: ${t.color}">${this.escapeHtml(t.name)}</span>
+                        <span class="font-display font-black text-lg text-white">${t.score}</span>
+                    </div>
+                `).join('');
+            },
+
+            async pressBuzzer() {
+                if (!state.roomId || !state.roomData) return;
+                const buzzes = state.roomData.buzzes || [];
+                if (buzzes.some(b => b.playerId === state.player.id)) return;
+
+                SoundFX.buzz();
+                const btn = document.getElementById('main-buzzer-btn');
+                btn.disabled = true;
+
+                try {
+                    await updateDoc(getRoomRef(state.roomId), {
+                        buzzes: arrayUnion({
+                            playerId: state.player.id,
+                            playerName: state.player.name,
+                            teamId: state.player.teamId,
+                            timestamp: Date.now()
+                        })
+                    });
+                } catch (e) {
+                    console.error(e);
+                    btn.disabled = false;
+                }
+            },
+
+            changeTeamPrompt() {
+                this.showView('join');
+                this.loadRoomForJoin();
+            },
+
+            leaveRoom() {
+                if (state.unsubRoom) state.unsubRoom();
+                state.role = null;
+                this.showView('landing');
+            },
+
+            escapeHtml(str) {
+                return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+            }
+        };
+
+        window.addEventListener('DOMContentLoaded', () => {
+            window.app.init();
+        });
+    </script>
+</body>
+</html>
